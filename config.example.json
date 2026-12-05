@@ -1,0 +1,133 @@
+{
+  "source": {
+    "type": "csv",
+    "csv_url": "",
+    "poll_seconds": 180,
+    "columns": {
+      "text": "",
+      "author": "",
+      "image": "",
+      "timestamp": ""
+    },
+    "skip_existing": true
+  },
+  "template": {
+    "image": "templates/default.png",
+    "canvas": {
+      "width": 1080,
+      "height": 1350
+    },
+    "use_submission_image": false,
+    "font": "C:/Windows/Fonts/msjhbd.ttc",
+    "text_box": {
+      "x": 110,
+      "y": 360,
+      "width": 860,
+      "height": 560
+    },
+    "font_size": {
+      "min": 38,
+      "max": 92
+    },
+    "line_spacing": 1.42,
+    "align": "center",
+    "color": "#2B2B2B",
+    "shadow": {
+      "enabled": false,
+      "offset": [
+        0,
+        3
+      ],
+      "color": "#FFFFFF",
+      "alpha": 160
+    },
+    "stroke": {
+      "enabled": false,
+      "width": 0,
+      "color": "#FFFFFF"
+    },
+    "author": {
+      "enabled": true,
+      "y": 960,
+      "size": 30,
+      "color": "#9A9A9A",
+      "prefix": "— "
+    },
+    "watermark": {
+      "enabled": false,
+      "text": "@你的帳號",
+      "y": 1230,
+      "size": 26,
+      "color": "#B5B5B5"
+    },
+    "safe_margin": 40
+  },
+  "caption": {
+    "template": "{text}\n\n{author_line}\n\n{hashtags}",
+    "author_line": "投稿者:{author}",
+    "max_length": 2200,
+    "hashtags": [
+      "#投稿",
+      "#語錄",
+      "#香港"
+    ]
+  },
+  "moderation": {
+    "min_chars": 8,
+    "max_chars": 400,
+    "blocked_words": [],
+    "require_review": true,
+    "blocked_authors": [],
+    "skip_links": false,
+    "require_keywords": [],
+    "skip_if_older_than_hours": 0,
+    "skip_duplicates": true
+  },
+  "ai": {
+    "enabled": false,
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-chat",
+    "api_key": "",
+    "timeout": 30,
+    "temperature": 0,
+    "max_tokens": 300,
+    "auto_reject": true,
+    "auto_approve": false,
+    "policy": ""
+  },
+  "review": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "token": ""
+  },
+  "publish": {
+    "provider": "graph_api",
+    "max_per_day": 10,
+    "min_interval_minutes": 30,
+    "graph": {
+      "ig_user_id": "",
+      "access_token": "",
+      "api_version": "v21.0"
+    },
+    "image_host": {
+      "provider": "auto",
+      "cloud_name": "",
+      "upload_preset": "",
+      "custom_url": ""
+    },
+    "instagrapi": {
+      "username": "",
+      "session_file": "state/ig_session.json"
+    },
+    "instagram_login": {
+      "ig_user_id": "",
+      "access_token": "",
+      "api_version": "v21.0"
+    }
+  },
+  "storage": {
+    "database": "state/auto_post.db",
+    "output_dir": "output",
+    "keep_rendered_days": 30
+  }
+}

@@ -1,0 +1,45 @@
+# systemd 服務範本
+#
+# 安裝:
+#   sudo cp deploy/autopost.service /etc/systemd/system/autopost.service
+#   sudo nano /etc/systemd/system/autopost.service   # 改 User / WorkingDirectory
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now autopost
+#   sudo journalctl -u autopost -f                   # 看日誌
+#
+# 同機 nginx 反向代理時,--host 用 127.0.0.1 就好(不要直接對外開 8765)。
+
+[Unit]
+Description=IG 投稿自動發文(auto_post)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=autopost
+Group=autopost
+WorkingDirectory=/opt/auto_post
+# 若有 Python 虛擬環境,用它的 python;否則用系統 python3
+ExecStart=/opt/auto_post/.venv/bin/python -m app run --no-open --host 127.0.0.1 --port 8765
+
+# 機密可用環境變數覆蓋 config.json(見 app/config.py 的 _ENV_MAP)
+# EnvironmentFile=/opt/auto_post/deploy/autopost.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONIOENCODING=utf-8
+Environment=TZ=Asia/Hong_Kong
+
+Restart=always
+RestartSec=5
+# 發文途中被重啟時,下次啟動會把卡在 posting 的那筆標成失敗,不會重複發文
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+# 基本防護
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/auto_post
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+# 執行時產生的資料
+state/
+output/
+*.log
+
+# 個人設定(含帳號憑證,切勿上傳或分享)
+config.json
+secrets.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.python/
+
+# 系統檔
+Thumbs.db
+.DS_Store
+config.json.bak
+
+# 品牌模板與示意截圖(可自行決定是否公開)
+templates/lss_have_secret.jpg
+docs/preview-*.png
+docs/preview-post.jpg
+
+# 打包產物
+*.tgz
+dist/

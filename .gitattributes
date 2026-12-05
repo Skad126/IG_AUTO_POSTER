@@ -1,0 +1,17 @@
+# 一律以 LF 存放,checkout 時再依平台轉換
+* text=auto eol=lf
+
+# Windows 批次檔必須是 CRLF,否則 cmd 會解析失敗
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 執行檔
+*.sh text eol=lf
+
+# 二進位
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ttf binary
+*.ttc binary
+*.db binary
