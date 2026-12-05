@@ -28,20 +28,6 @@ Instagram Graph API(官方)──▶ 貼文上線
 - 只用 Python 標準函式庫 + Pillow,沒有複雜框架。
 - 預設「先審核再發」,避免自動發錯內容。
 
-### 成果預覽
-
-程式自動排好的貼文圖(中文斷行、標點避頭、自動字級):
-
-<img src="docs/preview-post.jpg" width="420" alt="自動排版成果">
-
-本機審核台(左邊看圖、右邊改文案、一鍵發布):
-
-<img src="docs/preview-review.png" alt="審核台畫面">
-
-設定頁(改任何數字,右側即時預覽,不用開設定檔):
-
-<img src="docs/preview-settings.png" alt="設定頁畫面">
-
 ---
 
 ## 目錄
