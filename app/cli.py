@@ -199,6 +199,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     from .notify import describe as describe_notify
 
     print(f"[ok] 新投稿通知:{describe_notify(cfg)}")
+    from .publish import quota_status as _quota_status
+
+    quota = _quota_status(cfg, _store(cfg), max_age_minutes=0)
+    if quota and quota.get("total"):
+        flag = "[!]" if quota["usage"] >= quota["total"] else "[ok]"
+        note = "(已滿,等配額釋出)" if quota["usage"] >= quota["total"] else ""
+        print(f"{flag} Instagram 24 小時發文配額:{quota['usage']}/{quota['total']}{note}")
     store = _store(cfg)
     print(f"[ok] 資料庫:{store.path}")
     print(f"\n共 {problems} 個待處理項目" if problems else "\n設定檢查通過 ✅")

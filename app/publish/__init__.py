@@ -7,7 +7,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ..state import Store
-from .instagram_graph import GraphPublisher, InstagramLoginPublisher, PublishError, PublishResult
+from .instagram_graph import (
+    GraphPublisher,
+    InstagramLoginPublisher,
+    PublishError,
+    PublishResult,
+    RateLimitError,
+)
 
 MAX_ATTEMPTS = 3
 
@@ -41,7 +47,40 @@ def _limits(cfg: dict, store: Store) -> tuple[bool, str]:
         if elapsed < timedelta(minutes=min_interval):
             wait = min_interval - elapsed.total_seconds() / 60
             return False, f"距離上一篇僅 {elapsed.total_seconds() / 60:.0f} 分鐘,需再等 {wait:.0f} 分鐘"
+
+    quota = quota_status(cfg, store)
+    if quota and quota.get("total") and quota["usage"] >= quota["total"]:
+        return False, (
+            f"Instagram 24 小時發文配額已滿({quota['usage']}/{quota['total']}),"
+            "配額釋出後會自動繼續,不用處理"
+        )
     return True, ""
+
+
+QUOTA_CACHE_MINUTES = 10
+
+
+def quota_status(cfg: dict, store: Store, max_age_minutes: int = QUOTA_CACHE_MINUTES) -> dict | None:
+    """查 Instagram 的 24 小時發文配額(有快取,避免每一輪都打 API)。"""
+    now = datetime.now().astimezone()
+    cached_at = store.get_meta("quota_checked_at")
+    cached_value = store.get_meta("quota_usage")
+    if cached_at and cached_value and max_age_minutes > 0:
+        try:
+            when = datetime.fromisoformat(cached_at)
+        except ValueError:
+            when = None
+        if when is not None and now - when < timedelta(minutes=max_age_minutes):
+            usage, total = cached_value.split("/")
+            return {"usage": int(usage), "total": int(total), "cached": True}
+    try:
+        quota = get_publisher(cfg).quota()
+    except Exception:  # noqa: BLE001 - 查不到配額不該擋住發文
+        return None
+    store.set_meta("quota_checked_at", now.isoformat(timespec="seconds"))
+    store.set_meta("quota_usage", f"{quota['usage']}/{quota['total']}")
+    quota["cached"] = False
+    return quota
 
 
 def publish_post(cfg: dict, store: Store, post: dict) -> PublishResult:
@@ -56,6 +95,12 @@ def publish_post(cfg: dict, store: Store, post: dict) -> PublishResult:
     store.set_status(post_id, "posting", attempts=int(post.get("attempts", 0)) + 1)
     try:
         result = publisher.publish(Path(image_path), post.get("caption") or "")
+    except RateLimitError as exc:
+        # 配額用完或動作太快:不是內容的問題,保留在待發布,等配額釋出再試
+        error = f"Instagram 說動作太多/超過配額,稍後自動重試({exc})"
+        store.set_status(post_id, "approved", error=error)
+        store.set_meta("quota_checked_at", "")
+        return PublishResult(False, error=error)
     except Exception as exc:  # noqa: BLE001 - 任何錯誤都要記錄下來給使用者看
         error = str(exc)
         store.set_status(post_id, "failed", error=error)

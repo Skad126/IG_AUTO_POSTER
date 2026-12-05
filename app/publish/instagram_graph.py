@@ -37,6 +37,23 @@ class PublishError(RuntimeError):
     pass
 
 
+class RateLimitError(PublishError):
+    """Instagram 說「動作太多」或已超過發文配額,等一下再試就好,不是真的失敗。"""
+
+
+RATE_LIMIT_CODES = {"4", "9", "17", "32", "613"}
+RATE_LIMIT_SUBCODES = {"2207042", "2207051"}
+
+
+def _is_rate_limit(err: dict) -> bool:
+    if str(err.get("code", "")) in RATE_LIMIT_CODES:
+        return True
+    if str(err.get("error_subcode", "")) in RATE_LIMIT_SUBCODES:
+        return True
+    text = (str(err.get("message", "")) + " " + str(err.get("error_user_msg", ""))).lower()
+    return "too many actions" in text or "上限" in text
+
+
 @dataclass
 class PublishResult:
     ok: bool
@@ -63,6 +80,8 @@ def _api_call(method: str, url: str, params: dict | None = None, timeout: int = 
                 msg += f" (code={err['code']}, subcode={err.get('error_subcode')})"
         except json.JSONDecodeError:
             msg = body[:500]
+        if _is_rate_limit(err):
+            raise RateLimitError(f"Instagram API 錯誤 HTTP {exc.code}:{msg}") from exc
         raise PublishError(f"Instagram API 錯誤 HTTP {exc.code}:{msg}") from exc
     except urllib.error.URLError as exc:
         raise PublishError(f"Instagram API 連線失敗:{exc.reason}") from exc
@@ -97,6 +116,22 @@ class GraphPublisher:
                 f"尚未設定 IG 帳號 ID。請在 config.json 的 publish.{self.section}.ig_user_id 填入,"
                 "或設定環境變數 IG_USER_ID。"
             )
+
+    def quota(self) -> dict:
+        """回傳 24 小時內的發文配額:{usage, total, seconds_left}。"""
+        self.validate()
+        params = {"fields": "quota_usage,config", "access_token": self.token}
+        query = urllib.parse.urlencode(params)
+        data = _api_call("GET", f"{self._url(self.ig_user_id + '/content_publishing_limit')}?{query}")
+        rows = data.get("data") or []
+        row = rows[0] if rows else {}
+        conf = row.get("config") or {}
+        return {
+            "usage": int(row.get("quota_usage") or 0),
+            "total": int(conf.get("quota_total") or 0),
+            "duration": int(conf.get("quota_duration") or 0),
+        }
+
 
     def _url(self, path: str) -> str:
         return f"{self.HOST}/{self.version}/{path.lstrip('/')}"

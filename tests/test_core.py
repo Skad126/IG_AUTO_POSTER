@@ -379,6 +379,36 @@ class EvaluateTests(unittest.TestCase):
         self.assertTrue(ok)
 
 
+class RateLimitTests(unittest.TestCase):
+    def test_classifies_too_many_actions(self) -> None:
+        from app.publish.instagram_graph import _is_rate_limit
+
+        self.assertTrue(_is_rate_limit({"code": 9, "error_subcode": 2207042,
+                                        "message": "User is performing too many actions"}))
+        self.assertTrue(_is_rate_limit({"message": "你发布的帖子数量超过内容发布 API 所允许的上限。"}))
+        self.assertFalse(_is_rate_limit({"code": 190, "message": "Invalid OAuth access token"}))
+
+    def test_rate_limit_is_subclass_of_publish_error(self) -> None:
+        from app.publish.instagram_graph import PublishError, RateLimitError
+
+        self.assertTrue(issubclass(RateLimitError, PublishError))
+
+    def test_limits_stop_when_quota_full(self) -> None:
+        from unittest import mock
+
+        from app.publish import _limits
+
+        store = mock.MagicMock()
+        store.posted_since.return_value = 0
+        store.last_posted_at.return_value = None
+        store.get_meta.side_effect = lambda key: {"quota_checked_at": "", "quota_usage": ""}.get(key)
+        cfg = {"publish": {"max_per_day": 100, "min_interval_minutes": 0}}
+        with mock.patch("app.publish.quota_status", return_value={"usage": 101, "total": 100}):
+            allowed, reason = _limits(cfg, store)
+        self.assertFalse(allowed)
+        self.assertIn("配額已滿", reason)
+
+
 class NotifyTests(unittest.TestCase):
     def test_no_topic_is_noop(self) -> None:
         from app import notify

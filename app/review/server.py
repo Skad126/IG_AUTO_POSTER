@@ -171,6 +171,8 @@ async function checkNew(){
     const list = d.pending || [];
     const maxId = list.reduce((m, p) => Math.max(m, p.id), 0);
     document.title = d.counts.pending ? '(' + d.counts.pending + ') 投稿審核台' : '投稿審核台';
+    const q = document.getElementById('quota');
+    if(q && d.quota && d.quota.total){ q.textContent = d.quota.usage + '/' + d.quota.total; }
     if(!notifyPrimed){
       lastSeenId = Math.max(lastSeenId, maxId);
       localStorage.setItem('ap_last_id', String(lastSeenId));
@@ -461,6 +463,13 @@ def _history_row(post: dict) -> str:
 
 
 def render_page(store: Store, cfg: dict) -> str:
+    try:
+        from ..publish import quota_status
+
+        quota = quota_status(cfg, store) or {}
+        quota_text = f"{quota['usage']}/{quota['total']}" if quota.get("total") else "-"
+    except Exception:  # noqa: BLE001
+        quota_text = "-"
     counts = store.counts()
     queue = store.list_by_status("pending", limit=50) + store.list_by_status("failed", limit=20)
     queue.sort(key=lambda p: p["id"])
@@ -478,6 +487,7 @@ def render_page(store: Store, cfg: dict) -> str:
   <h1>投稿審核台</h1>
   <div class="stats">
     <span>待審核 <b>{counts['pending']}</b></span>
+    <span>今日配額 <b id="quota">{quota_text}</b></span>
     <span>待發布 <b>{counts['approved']}</b></span>
     <span>已發布 <b>{counts['posted']}</b></span>
     <span>失敗 <b>{counts['failed']}</b></span>
@@ -652,8 +662,11 @@ def make_handler(
                 return
             if path == "/api/state":
                 pending = store.list_by_status("pending", limit=20)
+                from ..publish import quota_status
+
                 self._json({
                     "counts": store.counts(),
+                    "quota": quota_status(cfg, store) or {},
                     "pending": [
                         {
                             "id": p["id"],
