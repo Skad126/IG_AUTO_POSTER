@@ -82,7 +82,15 @@ class Store:
     # ---------- 基礎操作 ----------
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None  # type: ignore[assignment]
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
 
     def _execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
         with self._lock:

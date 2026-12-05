@@ -122,7 +122,7 @@ class EmojiTests(unittest.TestCase):
 
 class ImageHostTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.path = Path(self.tmp.name) / "a.jpg"
         im = Image.new("RGB", (40, 40), (10, 10, 10))
         im.save(self.path)
@@ -229,7 +229,7 @@ class SourceTests(unittest.TestCase):
 
 class StoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = Store(Path(self.tmp.name) / "t.db")
 
     def tearDown(self) -> None:
@@ -288,7 +288,7 @@ class SubmittedAtTests(unittest.TestCase):
 class EvaluateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.cfg = test_config()
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = Store(Path(self.tmp.name) / "s.sqlite3")
 
     def tearDown(self) -> None:
@@ -357,7 +357,7 @@ class EvaluateTests(unittest.TestCase):
 
 class DeleteRecordsTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = Store(Path(self.tmp.name) / "state.db")
 
     def tearDown(self) -> None:
@@ -552,12 +552,13 @@ class AIPipelineTests(unittest.TestCase):
         cfg["storage"]["database"] = str(tmp / "ai.db")
         cfg["storage"]["output_dir"] = str(tmp / "out")
         store = Store(tmp / "ai.db")
+        self.addCleanup(store.close)  # 就算斷言失敗也要把 sqlite 關掉(Windows 才刪得掉檔案)
         return Pipeline(cfg, store), store
 
     def test_reject_skips_post(self) -> None:
         from app.sources import Submission
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             pipeline, store = self._pipeline(Path(td), {"decision": "reject", "reason": "指名公審", "risk": 90})
             result = pipeline.process_submission(
                 Submission("ai-1", "小美", "我想公開罵某個同學,她真的很噁心。", 0)
@@ -572,7 +573,7 @@ class AIPipelineTests(unittest.TestCase):
     def test_approve_keeps_pending_until_human(self) -> None:
         from app.sources import Submission
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             pipeline, store = self._pipeline(Path(td), {"decision": "approve", "reason": "情感抒發", "risk": 2})
             result = pipeline.process_submission(
                 Submission("ai-2", "阿明", "有些話憋了很久,今天終於說出口了。", 0)
@@ -586,7 +587,7 @@ class AIPipelineTests(unittest.TestCase):
     def test_approve_auto_publishes_when_review_off(self) -> None:
         from app.sources import Submission
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             pipeline, store = self._pipeline(
                 Path(td), {"decision": "approve", "reason": "情感抒發", "risk": 2}, auto_approve=True
             )
@@ -598,7 +599,7 @@ class AIPipelineTests(unittest.TestCase):
     def test_api_error_falls_back_to_human(self) -> None:
         from app.sources import Submission
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             pipeline, store = self._pipeline(Path(td), {"decision": "approve"}, base_url="http://127.0.0.1:1", timeout=2)
             pipeline.process_submission(Submission("ai-4", "阿明", "今天在便利商店遇到好久不見的同學。", 0))
             post = dict(store.by_external_id("ai-4"))
