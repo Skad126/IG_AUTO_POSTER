@@ -17,6 +17,7 @@ from .ai import AIError, DeepSeekJudge
 from .caption import build_caption
 from .console import log, setup_stdio
 from .config import resolve
+from .notify import push_new_submission
 from .publish import run_publish_cycle
 from .render import render_post
 from .sources import Submission, fetch_submissions
@@ -168,6 +169,7 @@ class Pipeline:
         auto_reject = bool((self.cfg.get("ai") or {}).get("auto_reject", True))
         if ai_decision == "reject" and auto_reject:
             self.store.set_status(post_id, "skipped", error=f"AI 退回:{ai_reason}")
+            push_new_submission(self.store.get(post_id) or {}, self.cfg)
             return {"added": True, "post_id": post_id, "reason": f"AI 退回:{ai_reason}"}
 
         caption = build_caption(text, sub.author, self.cfg)
@@ -189,6 +191,7 @@ class Pipeline:
             return {"added": True, "post_id": post_id, "reason": f"AI 通過:{ai_reason}"}
 
         self.store.set_status(post_id, "pending", error="")
+        push_new_submission(self.store.get(post_id) or {}, self.cfg)
         label = f"AI 建議可發:{ai_reason}" if ai_decision == "approve" else ("ok")
         return {"added": True, "post_id": post_id, "reason": label}
 

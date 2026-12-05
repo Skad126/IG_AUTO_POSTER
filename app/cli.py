@@ -196,6 +196,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         except AIError as exc:
             print(f"[!] AI 預審失敗:{exc}")
             problems += 1
+    from .notify import describe as describe_notify
+
+    print(f"[ok] 新投稿通知:{describe_notify(cfg)}")
     store = _store(cfg)
     print(f"[ok] 資料庫:{store.path}")
     print(f"\n共 {problems} 個待處理項目" if problems else "\n設定檢查通過 ✅")

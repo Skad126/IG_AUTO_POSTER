@@ -134,6 +134,64 @@ function toast(msg){
 }
 function autosize(t){ t.style.height='auto'; t.style.height=(t.scrollHeight+4)+'px'; }
 document.querySelectorAll('textarea').forEach(t=>{ autosize(t); t.addEventListener('input',()=>autosize(t)); });
+
+// ---- 新投稿通知 ----
+let lastSeenId = Number(localStorage.getItem('ap_last_id') || 0);
+let notifyPrimed = false;
+function bellState(){
+  const b = document.getElementById('bell'); if(!b) return;
+  const on = localStorage.getItem('ap_notify') === '1' && window.Notification && Notification.permission === 'granted';
+  b.textContent = on ? '🔔 通知已開啟' : '🔔 開啟通知';
+  b.style.background = on ? '#2f6d3f' : '';
+  b.style.color = on ? '#fff' : '';
+}
+function enableNotify(){
+  if(!('Notification' in window)){ toast('這個瀏覽器不支援系統通知'); return; }
+  if(Notification.permission === 'granted'){
+    const on = localStorage.getItem('ap_notify') === '1';
+    localStorage.setItem('ap_notify', on ? '0' : '1');
+    bellState();
+    toast(on ? '已關閉通知' : '已開啟通知');
+    if(!on) new Notification('通知已開啟', {body:'有新投稿時會在這裡提醒你'});
+    return;
+  }
+  Notification.requestPermission().then((perm) => {
+    if(perm === 'granted'){
+      localStorage.setItem('ap_notify', '1'); bellState(); toast('已開啟通知');
+      new Notification('通知已開啟', {body:'有新投稿時會在這裡提醒你'});
+    } else {
+      toast('通知被封鎖了,請點網址列左邊的鎖頭圖示重新允許');
+    }
+  });
+}
+async function checkNew(){
+  try{
+    const r = await fetch('/api/state', {cache:'no-store'});
+    const d = await r.json();
+    const list = d.pending || [];
+    const maxId = list.reduce((m, p) => Math.max(m, p.id), 0);
+    document.title = d.counts.pending ? '(' + d.counts.pending + ') 投稿審核台' : '投稿審核台';
+    if(!notifyPrimed){
+      lastSeenId = Math.max(lastSeenId, maxId);
+      localStorage.setItem('ap_last_id', String(lastSeenId));
+      notifyPrimed = true;
+      return;
+    }
+    const fresh = list.filter((p) => p.id > lastSeenId).reverse();
+    if(!fresh.length){ return; }
+    lastSeenId = Math.max(lastSeenId, maxId);
+    localStorage.setItem('ap_last_id', String(lastSeenId));
+    if(localStorage.getItem('ap_notify') !== '1' || Notification.permission !== 'granted') return;
+    fresh.slice(0, 3).forEach((p) => {
+      const title = '新投稿 #' + p.id + (p.author ? ' · ' + p.author : '');
+      const n = new Notification(title, {body: p.text, tag: 'ap-' + p.id});
+      n.onclick = () => { window.focus(); location.reload(); };
+    });
+  } catch(err) {}
+}
+bellState();
+checkNew();
+setInterval(checkNew, 15000);
 document.addEventListener('click', (e)=>{
   const btn = e.target.closest('button'); if(!btn) return;
   const card = btn.closest('.card'); const id = card ? Number(card.dataset.id) : null;
@@ -424,6 +482,7 @@ def render_page(store: Store, cfg: dict) -> str:
     <span>已發布 <b>{counts['posted']}</b></span>
     <span>失敗 <b>{counts['failed']}</b></span>
     <button onclick="pollNow(this)" style="padding:6px 12px;font-size:13px">立即檢查新投稿</button>
+    <button id="bell" onclick="enableNotify()" style="padding:6px 12px;font-size:13px">🔔 開啟通知</button>
     <button onclick="location.href='/settings'" style="padding:6px 12px;font-size:13px">⚙ 設定</button>
     <button onclick="location.reload()" style="padding:6px 12px;font-size:13px">重新整理</button>
   </div>
@@ -592,7 +651,18 @@ def make_handler(
                 self._send(200, image_path.read_bytes(), "image/jpeg")
                 return
             if path == "/api/state":
-                self._json({"counts": store.counts()})
+                pending = store.list_by_status("pending", limit=20)
+                self._json({
+                    "counts": store.counts(),
+                    "pending": [
+                        {
+                            "id": p["id"],
+                            "author": p.get("author") or "",
+                            "text": (p.get("text") or "")[:80],
+                        }
+                        for p in pending
+                    ],
+                })
                 return
             if path == "/settings":
                 query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

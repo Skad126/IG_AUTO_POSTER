@@ -379,6 +379,36 @@ class EvaluateTests(unittest.TestCase):
         self.assertTrue(ok)
 
 
+class NotifyTests(unittest.TestCase):
+    def test_no_topic_is_noop(self) -> None:
+        from app import notify
+
+        self.assertFalse(notify.push_new_submission({"id": 1, "text": "x"}, {}))
+        self.assertFalse(notify.push_new_submission({"id": 1}, {"notify": {"ntfy_topic": "  "}}))
+
+    def test_posts_to_ntfy(self) -> None:
+        from unittest import mock
+
+        from app import notify
+
+        cfg = {"notify": {"ntfy_topic": "my-topic", "ntfy_server": "https://ntfy.example"}}
+        post = {"id": 7, "author": "阿晴", "text": "今天好累", "status": "pending"}
+        with mock.patch("app.notify.urllib.request.urlopen") as opened:
+            opened.return_value.__enter__.return_value.status = 200
+            self.assertTrue(notify.push_new_submission(post, cfg))
+        request = opened.call_args[0][0]
+        self.assertEqual(request.full_url, "https://ntfy.example/my-topic")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertIn("#7".encode(), request.data)
+        self.assertIn("阿晴".encode(), request.data)
+
+    def test_describe(self) -> None:
+        from app import notify
+
+        self.assertIn("未設定", notify.describe({}))
+        self.assertIn("ntfy.sh/topic1", notify.describe({"notify": {"ntfy_topic": "topic1"}}))
+
+
 class PageScriptTests(unittest.TestCase):
     def test_no_unbalanced_quotes_in_script(self) -> None:
         # 之前把 \n 寫進 JS 字串,整段 script 語法錯誤,所有按鈕都失效

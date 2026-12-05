@@ -107,6 +107,13 @@ FIELDS: list[tuple[str, list[dict[str, Any]]]] = [
         ],
     ),
     (
+        "通知",
+        [
+            {"path": "notify.ntfy_topic", "label": "ntfy 主題", "kind": "text",
+             "hint": "留空 = 只用網頁通知(分頁要開著)", "wide": True},
+        ],
+    ),
+    (
         "抓取設定",
         [
             {"path": "source.csv_url", "label": "試算表 CSV 網址", "kind": "text", "hint": "", "wide": True},

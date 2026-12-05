@@ -59,6 +59,10 @@ DEFAULTS: dict[str, Any] = {
         "auto_approve": False,
         "policy": "",
     },
+    "notify": {
+        "ntfy_topic": "",
+        "ntfy_server": "https://ntfy.sh",
+    },
     "moderation": {
         "min_chars": 8,
         "max_chars": 600,
@@ -100,6 +104,7 @@ _ENV_MAP = {
     "IG_PASSWORD": ("publish", "instagrapi", "password"),
     "REVIEW_TOKEN": ("review", "token"),
     "DEEPSEEK_API_KEY": ("ai", "api_key"),
+    "NTFY_TOPIC": ("notify", "ntfy_topic"),
 }
 
 
