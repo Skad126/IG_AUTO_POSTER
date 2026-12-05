@@ -631,5 +631,97 @@ class AIPipelineTests(unittest.TestCase):
             self.assertEqual(post["ai_decision"], "error")
             store.close()
 
+class ContentIdTests(unittest.TestCase):
+    HEADER = "時間戳記,投稿內容\n"
+
+    def test_id_ignores_row_index(self) -> None:
+        base = "2026-01-01 10:00:00,第一則\n2026-01-02 10:00:00,第二則\n"
+        shifted = "2026-01-01 09:00:00,插隊\n" + base
+        first = {s.text: s.external_id for s in parse_rows(self.HEADER + base)}
+        second = {s.text: s.external_id for s in parse_rows(self.HEADER + shifted)}
+        for text, ident in first.items():
+            self.assertEqual(ident, second[text], f"{text} 的識別碼不該因為列號位移而改變")
+
+    def test_same_content_gives_same_id(self) -> None:
+        row = "2026-01-01 10:00:00,同樣的內容\n"
+        a = parse_rows(self.HEADER + row)[0]
+        b = parse_rows(self.HEADER + row)[0]
+        self.assertEqual(a.external_id, b.external_id)
+        self.assertEqual(a.stamp, "2026-01-01T10:00:00")
+
+
+class TombstoneTests(unittest.TestCase):
+    def _store(self):
+        td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(td.cleanup)
+        store = Store(Path(td.name) / "t.db")
+        self.addCleanup(store.close)
+        return store
+
+    def test_skipped_post_is_tombstoned(self) -> None:
+        store = self._store()
+        pid = store.add_submission("ext-1", "a", "內容", "", {}, submitted_at="2026-01-01T10:00:00")
+        store.set_status(pid, "skipped", error="略過")
+        self.assertTrue(store.is_tombstoned("ext-1"))
+        self.assertEqual(store.tombstone_count(), 1)
+
+    def test_rejected_post_is_tombstoned(self) -> None:
+        store = self._store()
+        pid = store.add_submission("ext-r", "a", "內容", "", {}, submitted_at="2026-01-01T10:00:00")
+        store.set_status(pid, "rejected", error="")
+        self.assertTrue(store.is_tombstoned("ext-r"))
+        store.delete_post(pid)
+        self.assertTrue(store.is_tombstoned("ext-r"))
+
+    def test_delete_keeps_tombstone(self) -> None:
+        store = self._store()
+        pid = store.add_submission("ext-2", "a", "內容", "", {}, submitted_at="2026-01-01T10:00:00")
+        store.delete_post(pid)
+        self.assertIsNone(store.by_external_id("ext-2"))
+        self.assertTrue(store.is_tombstoned("ext-2"))
+
+    def test_restore_clears_tombstone(self) -> None:
+        store = self._store()
+        pid = store.add_submission("ext-3", "a", "內容", "", {}, submitted_at="2026-01-01T10:00:00")
+        store.set_status(pid, "skipped", error="略過")
+        store.set_status(pid, "pending", error="")
+        self.assertFalse(store.is_tombstoned("ext-3"))
+
+    def test_clear_all_drops_tombstones(self) -> None:
+        store = self._store()
+        pid = store.add_submission("ext-4", "a", "內容", "", {}, submitted_at="2026-01-01T10:00:00")
+        store.set_status(pid, "skipped", error="略過")
+        store.clear_tombstones()
+        self.assertEqual(store.tombstone_count(), 0)
+
+
+class PollTombstoneTests(unittest.TestCase):
+    def test_poll_skips_tombstoned_submission(self) -> None:
+        from app import pipeline as pipeline_module
+        from app.pipeline import Pipeline
+        from app.sources import Submission
+
+        td = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(td.cleanup)
+        db = Path(td.name) / "p.db"
+        cfg = test_config()
+        cfg["storage"]["database"] = str(db)
+        cfg["storage"]["output_dir"] = str(Path(td.name) / "out")
+        cfg["ai"]["enabled"] = False
+        store = Store(db)
+        self.addCleanup(store.close)
+        store.set_meta("initialized", "1")
+        store.tombstone("keep-out")
+
+        sub = Submission(external_id="keep-out", author="匿名", text="這筆已經封存")
+        original = pipeline_module.fetch_submissions
+        pipeline_module.fetch_submissions = lambda cfg: [sub]
+        try:
+            results = Pipeline(cfg, store).poll_once(verbose=False)
+        finally:
+            pipeline_module.fetch_submissions = original
+        self.assertEqual(results, [])
+        self.assertIsNone(store.by_external_id("keep-out"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

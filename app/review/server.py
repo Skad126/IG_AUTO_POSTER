@@ -154,8 +154,8 @@ document.addEventListener('click', (e)=>{
   if(btn.classList.contains('clear')){
     const scope = btn.dataset.scope;
     const text = scope === 'all'
-      ? '清空全部紀錄?包含待審核的投稿,圖片檔也會刪除。'
-      : '清空已發布 / 已略過 / 失敗的紀錄?圖片檔也會一起刪除。';
+      ? '清空全部紀錄?包含待審核的投稿,圖片檔也會刪除。\n(「已封存」紀錄也會清除,之後重新抓取會把試算表上的投稿全部再匯入一次。)'
+      : '清空已發布 / 已略過 / 失敗的紀錄?圖片檔也會一起刪除。\n(略過與刪除過的投稿會留在「已封存」清單,不會再被抓回來。)';
     if(!confirm(text)) return;
     btn.disabled=true; call('/api/clear-records',{scope});
   }
@@ -731,12 +731,19 @@ def make_handler(
                     statuses = ("posted", "rejected", "failed", "skipped")
                 deleted_rows = store.delete_posts(statuses)
                 files = _remove_images(deleted_rows, cfg)
-                if not deleted_rows:
+                # 「清空全部」= 整個重來,連封存紀錄一起清掉,投稿才會重新被匯入
+                tomb = store.clear_tombstones() if scope == "all" else 0
+                if not deleted_rows and not tomb:
                     self._json({"ok": True, "message": "沒有可清空的紀錄"})
                     return
+                extra = ""
+                if files:
+                    extra += f",移除 {files} 張圖"
+                if tomb:
+                    extra += f",清除 {tomb} 筆封存紀錄"
                 self._json({
                     "ok": True,
-                    "message": f"已清空 {len(deleted_rows)} 筆紀錄" + (f",移除 {files} 張圖" if files else ""),
+                    "message": f"已清空 {len(deleted_rows)} 筆紀錄" + extra,
                 })
                 return
 

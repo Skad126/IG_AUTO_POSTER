@@ -41,6 +41,7 @@ class Submission:
     row_index: int = 0
     raw: dict = field(default_factory=dict)
     submitted_at: datetime | None = None
+    stamp: str = ""  # 內容識別碼用的時間字串(ISO 或原字串)
 
 
 _TIME_PATTERNS = (
@@ -187,8 +188,13 @@ def parse_rows(csv_text: str) -> list[Submission]:
             if look_like_image_link(candidate):
                 image_url = normalize_drive_url(candidate)
         timestamp = clean.get(time_col, "") if time_col else ""
-        raw_id = f"{timestamp}|{author}|{text}|{idx}"
-        external_id = hashlib.sha1(raw_id.encode("utf-8")).hexdigest()[:20]
+        parsed_at = parse_submitted_at(timestamp)
+        stamp = (
+            parsed_at.isoformat(timespec="seconds")
+            if parsed_at is not None
+            else (timestamp or "").strip()
+        )
+        external_id = content_id(stamp, author, text)
         out.append(
             Submission(
                 external_id=external_id,
@@ -198,10 +204,25 @@ def parse_rows(csv_text: str) -> list[Submission]:
                 timestamp=timestamp,
                 row_index=idx,
                 raw=clean,
-                submitted_at=parse_submitted_at(timestamp),
+                submitted_at=parsed_at,
+                stamp=stamp,
             )
         )
     return out
+
+
+def content_id(
+    stamp: str,
+    author: str,
+    text: str,
+) -> str:
+    """以「投稿時間 + 作者 + 內容」算出穩定識別碼。
+
+    刻意不含列號:試算表插入/刪除任何一列都會讓列號整批位移,
+    舊版把列號算進 id,導致同一筆投稿被抓成新投稿(略過或刪掉之後又冒出來)。
+    """
+    raw = f"{(stamp or '').strip()}|{author.strip()}|{text.strip()}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
 
 
 def fetch_submissions(cfg: dict) -> list[Submission]:

@@ -19,6 +19,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from .sources.google_sheet import content_id
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,6 +47,11 @@ CREATE TABLE IF NOT EXISTS posts (
 );
 CREATE INDEX IF NOT EXISTS idx_posts_status ON posts(status);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tombstones (
+    external_id TEXT PRIMARY KEY,
+    reason      TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL
+);
 """
 
 STATUSES = ("pending", "approved", "posting", "posted", "rejected", "failed", "skipped")
@@ -78,6 +85,8 @@ class Store:
                 if column not in columns:
                     self._conn.execute(ddl)
             self._conn.commit()
+            self._migrate_content_ids()
+            self._backfill_tombstones()
 
     # ---------- 基礎操作 ----------
     def close(self) -> None:
@@ -113,6 +122,76 @@ class Store:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value),
         )
+
+    # ---------- 內容識別碼遷移 ----------
+    def _migrate_content_ids(self) -> None:
+        """把舊版「含列號」的 external_id 換成穩定的內容雜湊(只做一次)。"""
+        if self.get_meta("content_ids_v2") == "1":
+            return
+        rows = self._query(
+            "SELECT id, external_id, author, text, submitted_at FROM posts"
+        )
+        moved = 0
+        for row in rows:
+            new_id = content_id(row["submitted_at"], row["author"], row["text"])
+            if new_id == row["external_id"]:
+                continue
+            clash = self.by_external_id(new_id)
+            if clash:  # 已有同一筆內容,留下較早的那筆
+                self._execute("DELETE FROM posts WHERE id = ?", (row["id"],))
+                continue
+            self._execute(
+                "UPDATE posts SET external_id = ? WHERE id = ?",
+                (new_id, row["id"]),
+            )
+            moved += 1
+        self.set_meta("content_ids_v2", "1")
+
+    def _backfill_tombstones(self) -> None:
+        """把升級前就已經「略過 / 不通過」的投稿補進封存清單(只做一次)。"""
+        if self.get_meta("tombstones_v1") == "1":
+            return
+        rows = self._query(
+            "SELECT external_id, error FROM posts WHERE status IN ('skipped', 'rejected')"
+        )
+        for row in rows:
+            self.tombstone(row["external_id"], row["error"] or "skipped")
+        self.set_meta("tombstones_v1", "1")
+
+    # ---------- 已封存(不再匯入) ----------
+    def tombstone(self, external_id: str, reason: str = "deleted") -> None:
+        """記下「這一筆不要再出現」;之後抓取時直接跳過。"""
+        if not external_id:
+            return
+        self._execute(
+            "INSERT INTO tombstones(external_id, reason, created_at) VALUES(?, ?, ?) "
+            "ON CONFLICT(external_id) DO UPDATE SET reason = excluded.reason",
+            (external_id, reason, now_iso()),
+        )
+
+    def untombstone(self, external_id: str) -> None:
+        if not external_id:
+            return
+        self._execute("DELETE FROM tombstones WHERE external_id = ?", (external_id,))
+
+    def is_tombstoned(self, external_id: str) -> bool:
+        if not external_id:
+            return False
+        return bool(
+            self._query(
+                "SELECT 1 FROM tombstones WHERE external_id = ?", (external_id,)
+            )
+        )
+
+    def tombstone_count(self) -> int:
+        rows = self._query("SELECT COUNT(*) AS n FROM tombstones")
+        return int(rows[0]["n"]) if rows else 0
+
+    def clear_tombstones(self) -> int:
+        rows = self._query("SELECT COUNT(*) AS n FROM tombstones")
+        n = int(rows[0]["n"]) if rows else 0
+        self._execute("DELETE FROM tombstones")
+        return n
 
     # ---------- 投稿 ----------
     def add_submission(
@@ -215,6 +294,8 @@ class Store:
         rows = self._query(f"SELECT * FROM posts WHERE status IN ({marks})", statuses)
         if rows:
             self._execute(f"DELETE FROM posts WHERE status IN ({marks})", statuses)
+            for row in rows:
+                self.tombstone(row["external_id"], "deleted")
         return [dict(r) for r in rows]
 
     def delete_post(self, post_id: int) -> dict | None:
@@ -222,12 +303,23 @@ class Store:
         post = self.get(post_id)
         if post:
             self._execute("DELETE FROM posts WHERE id = ?", (post_id,))
+            self.tombstone(post["external_id"], "deleted")
         return post
 
     def set_status(self, post_id: int, status: str, error: str = "", **fields: Any) -> None:
         if status not in STATUSES:
             raise ValueError(f"未知狀態:{status}")
         self.update(post_id, status=status, error=error, **fields)
+        post = self.get(post_id)
+        if not post:
+            return
+        if status in ("skipped", "rejected"):
+            # 略過(含審核台按「略過這則」)= 以後不要再被抓回來,
+            # 就算這筆紀錄之後被「清空紀錄」刪掉也一樣。
+            self.tombstone(post["external_id"], error or status)
+        elif status == "pending":
+            # 轉回待審核 = 取消封存
+            self.untombstone(post["external_id"])
 
     def set_ai(self, post_id: int, decision: str, reason: str = "") -> None:
         """記錄 AI 審核結果(approve / reject / error)。"""

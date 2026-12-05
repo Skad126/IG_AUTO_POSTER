@@ -142,7 +142,9 @@ class Pipeline:
     # ---------- 投稿處理 ----------
     def process_submission(self, sub: Submission) -> dict:
         text = normalize(sub.text)
-        stamp = sub.submitted_at.isoformat(timespec="seconds") if sub.submitted_at else ""
+        stamp = sub.stamp or (
+            sub.submitted_at.isoformat(timespec="seconds") if sub.submitted_at else ""
+        )
         ok, reason = evaluate(text, self.cfg, sub.author, sub.submitted_at, self.store)
         if not ok:
             post_id = self.store.add_submission(
@@ -200,8 +202,14 @@ class Pipeline:
             for sub in subs:
                 if self.store.by_external_id(sub.external_id):
                     continue
+                if self.store.is_tombstoned(sub.external_id):
+                    continue
                 text = normalize(sub.text)
-                stamp = sub.submitted_at.isoformat(timespec="seconds") if sub.submitted_at else ""
+                stamp = sub.stamp or (
+                    sub.submitted_at.isoformat(timespec="seconds")
+                    if sub.submitted_at
+                    else ""
+                )
                 post_id = self.store.add_submission(
                     sub.external_id, sub.author, text, sub.image_url, sub.raw, submitted_at=stamp
                 )
@@ -216,6 +224,10 @@ class Pipeline:
         results = []
         for sub in subs:
             if self.store.by_external_id(sub.external_id):
+                continue
+            if self.store.is_tombstoned(sub.external_id):
+                if verbose:
+                    log(f"[poll] 跳過已封存的投稿:{sub.author or '匿名'}")
                 continue
             result = self.process_submission(sub)
             results.append(result)
