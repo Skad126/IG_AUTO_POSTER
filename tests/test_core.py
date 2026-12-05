@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import io
 import tempfile
 import threading
 import unittest
@@ -157,6 +158,29 @@ class ImageHostTests(unittest.TestCase):
             with self.assertRaises(ImageHostError) as ctx:
                 upload_image(self.path, self.cfg)
         self.assertIn("所有圖床都失敗", str(ctx.exception))
+
+
+class ConsoleTests(unittest.TestCase):
+    def test_log_survives_unencodable_stdout(self) -> None:
+        """CI 的 Windows runner 用 cp1252,印中文會丟 UnicodeEncodeError(曾讓流程整個掛掉)。"""
+        from app.console import log
+
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="cp1252")
+        original = sys.stdout
+        sys.stdout = stream
+        try:
+            log("[ai] 無法判定,改由人工審核")  # 不該拋例外
+        finally:
+            sys.stdout = original
+        stream.flush()
+        self.assertTrue(raw.getvalue())
+
+    def test_setup_stdio_is_idempotent(self) -> None:
+        from app.console import setup_stdio
+
+        setup_stdio()
+        setup_stdio()  # 第二次呼叫不該出錯
 
 
 class CaptionTests(unittest.TestCase):

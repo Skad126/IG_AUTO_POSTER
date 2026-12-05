@@ -18,6 +18,7 @@ import webbrowser
 from pathlib import Path
 
 from .caption import build_caption
+from .console import setup_stdio
 from .config import CONFIG_PATH, ROOT, bootstrap, load_config, resolve
 from .pipeline import Pipeline
 from .render import ensure_template, render_post
@@ -385,6 +386,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    setup_stdio()
     _utf8_console()
     parser = build_parser()
     args = parser.parse_args(argv)

@@ -15,6 +15,7 @@ from PIL import Image
 
 from .ai import AIError, DeepSeekJudge
 from .caption import build_caption
+from .console import log, setup_stdio
 from .config import resolve
 from .publish import run_publish_cycle
 from .render import render_post
@@ -134,7 +135,7 @@ class Pipeline:
         try:
             verdict = judge.judge(text, author)
         except AIError as exc:
-            print(f"[ai] 無法判定,改由人工審核:{exc}")
+            log(f"[ai] 無法判定,改由人工審核:{exc}")
             return "error", str(exc)[:200]
         return verdict["decision"], verdict["reason"] or "AI 未提供原因"
 
@@ -209,7 +210,7 @@ class Pipeline:
                 kept += 1
             self.store.set_meta("initialized", "1")
             if verbose:
-                print(f"[poll] 首次啟動:略過 {kept} 筆既有投稿,之後的新投稿才會進入流程")
+                log(f"[poll] 首次啟動:略過 {kept} 筆既有投稿,之後的新投稿才會進入流程")
             return []
 
         results = []
@@ -220,10 +221,10 @@ class Pipeline:
             results.append(result)
             if verbose and result["added"]:
                 status = "排入審核" if result["reason"] == "ok" else result["reason"]
-                print(f"[poll] 新投稿 #{result['post_id']} — {sub.author or '匿名'}:{status}")
+                log(f"[poll] 新投稿 #{result['post_id']} — {sub.author or '匿名'}:{status}")
         self.store.set_meta("initialized", "1")
         if verbose and not results:
-            print("[poll] 沒有新投稿")
+            log("[poll] 沒有新投稿")
         return results
 
     # ---------- 發文 ----------
@@ -232,20 +233,21 @@ class Pipeline:
             try:
                 run_publish_cycle(self.cfg, self.store)
             except Exception as exc:  # noqa: BLE001
-                print(f"[publish] 未預期錯誤:{exc}")
+                log(f"[publish] 未預期錯誤:{exc}")
                 traceback.print_exc()
 
     def run_forever(self) -> None:
+        setup_stdio()  # 背景服務的輸出可能被導到非 UTF-8 的地方
         interval = max(30, int(self.cfg["source"].get("poll_seconds", 180)))
         stuck = self.store.recover_posting()
         if stuck:
-            print(f"[run] 有 {stuck} 筆上次發文被中斷,已標成失敗,可在審核台按「重新發布」")
-        print(f"[run] 開始監控投稿,每 {interval} 秒檢查一次(按 Ctrl+C 停止)")
+            log(f"[run] 有 {stuck} 筆上次發文被中斷,已標成失敗,可在審核台按「重新發布」")
+        log(f"[run] 開始監控投稿,每 {interval} 秒檢查一次(按 Ctrl+C 停止)")
         last_publish = 0.0
         try:
             self.poll_once()
         except Exception as exc:  # noqa: BLE001
-            print(f"[run] 第一次抓取失敗,會繼續重試:{exc}")
+            log(f"[run] 第一次抓取失敗,會繼續重試:{exc}")
         while True:
             try:
                 time.sleep(interval)
@@ -254,8 +256,8 @@ class Pipeline:
                     self.publish_now()
                     last_publish = time.time()
             except KeyboardInterrupt:
-                print("\n[run] 已停止")
+                log("\n[run] 已停止")
                 return
             except Exception as exc:  # noqa: BLE001 - 排程不應因單次錯誤中斷
-                print(f"[run] 發生錯誤,將於下一輪重試:{exc}")
+                log(f"[run] 發生錯誤,將於下一輪重試:{exc}")
                 time.sleep(min(60, interval))
