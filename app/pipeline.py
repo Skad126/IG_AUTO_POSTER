@@ -256,14 +256,19 @@ class Pipeline:
             log(f"[run] 有 {stuck} 筆上次發文被中斷,已標成失敗,可在審核台按「重新發布」")
         log(f"[run] 開始監控投稿,每 {interval} 秒檢查一次(按 Ctrl+C 停止)")
         last_publish = 0.0
+        last_error = ""  # 同一個錯誤只印一次,避免日誌被洗版
         try:
             self.poll_once()
         except Exception as exc:  # noqa: BLE001
+            last_error = str(exc)
             log(f"[run] 第一次抓取失敗,會繼續重試:{exc}")
         while True:
             try:
                 time.sleep(interval)
                 self.poll_once()
+                if last_error:
+                    log("[run] 已經可以正常抓取投稿了")
+                    last_error = ""
                 if time.time() - last_publish > PUBLISH_INTERVAL:
                     self.publish_now()
                     last_publish = time.time()
@@ -271,5 +276,8 @@ class Pipeline:
                 log("\n[run] 已停止")
                 return
             except Exception as exc:  # noqa: BLE001 - 排程不應因單次錯誤中斷
-                log(f"[run] 發生錯誤,將於下一輪重試:{exc}")
+                message = str(exc)
+                if message != last_error:
+                    log(f"[run] 發生錯誤,將於下一輪重試:{message}")
+                    last_error = message
                 time.sleep(min(60, interval))

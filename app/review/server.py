@@ -8,6 +8,7 @@ from __future__ import annotations
 import html
 import io
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -860,8 +861,9 @@ def make_handler(
 
 class ReviewServer(ThreadingHTTPServer):
     daemon_threads = True
-    # Windows 的 SO_REUSEADDR 會讓兩個程式同時綁同一個埠,請求被舊程式接走很難查
-    allow_reuse_address = False
+    # Windows 的 SO_REUSEADDR 會讓兩個程式同時綁同一個埠(請求被舊程式接走,很難查),
+    # 所以 Windows 關掉;Linux/macOS 保留,否則服務重啟時會撞上 TIME_WAIT 而起不來。
+    allow_reuse_address = os.name != "nt"
 
 
 def serve(
