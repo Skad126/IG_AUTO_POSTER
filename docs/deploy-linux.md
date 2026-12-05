@@ -151,7 +151,29 @@ sudo chmod 600 /opt/auto_post/deploy/autopost.env
 
 ---
 
-## 7. 對外網址(nginx + HTTPS)
+## 7. 對外網址(nginx + 帳密 + HTTPS)
+
+### 7.1 沒有網域也能上 HTTPS(sslip.io)
+
+Let's Encrypt 需要一個能驗證的網域名稱。沒有網域時,免費的 `sslip.io` 會把
+「把 IP 的點換成破折號」的主機名稱解析回同一個 IP —— 例如 `102.133.185.196`
+對應 `102-133-185-196.sslip.io`。把這個名稱填給 certbot 就能拿到受信任的憑證,
+手機電腦都不會有警告。
+
+### 7.2 一行安裝(nginx + 帳密 + 憑證)
+
+repo 內附腳本,會安裝 nginx / certbot、建立 `.htpasswd`、寫好反向代理、
+申請憑證並設 301 跳轉:
+
+```bash
+sudo bash deploy/setup_nginx.sh <你的網域> <使用者名稱> <密碼> <email>
+# 例:sudo bash deploy/setup_nginx.sh 102-133-185-196.sslip.io skadi '你的密碼' you@example.com
+```
+
+完成後網址是 `https://<網域>`,會先跳出帳密視窗,輸入你設的帳號密碼即可。
+換密碼:`sudo htpasswd -b /etc/nginx/.htpasswd <使用者名稱> <新密碼>`。
+
+### 7.3 手動做法
 
 程式只綁 `127.0.0.1`,對外交給 nginx:
 
@@ -164,7 +186,23 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d post.example.com           # 自動申請與續期 HTTPS
 ```
 
-憑證簽好後:`https://post.example.com/?token=你的密碼` 開啟一次,之後靠 cookie 保持登入。
+### 7.4 別忘了雲端防火牆
+
+裝好 nginx 只代表「機器願意接受連線」;**雲端平台的安全群組(NSG / Security Group)預設只開 SSH**,
+必須另外放行 80 與 443,否則外部連不進來、certbot 的驗證也會 timeout:
+
+```
+Azure   :VM → 網路 → 新增輸入連接埠規則(80、443,TCP,來源 Any)
+AWS     :EC2 → 安全性群組 → 輸入規則(HTTP / HTTPS)
+GCP     :VPC 網路 → 防火牆 → 建立(0.0.0.0/0 的 tcp:80,443)
+```
+
+驗證方式(在你自己電腦跑,不是伺服器上):
+
+```bash
+curl -I http://你的網域/            # 應回 301 導向 https
+curl -I https://你的網域/           # 應回 401(要帳密)或 200
+```
 
 **不要**直接把 8765 開在公網上(即使有 token,也只是多一層薄弱防線)。真的想直接開,至少:
 
