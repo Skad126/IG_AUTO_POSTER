@@ -1,6 +1,6 @@
 # IG 投稿自動化工作流
 
-[![tests](https://github.com/Skad126/IG_POSTER/actions/workflows/tests.yml/badge.svg)](https://github.com/Skad126/IG_POSTER/actions/workflows/tests.yml)
+[![tests](https://github.com/Skad126/IG_AUTO_POSTER/actions/workflows/tests.yml/badge.svg)](https://github.com/Skad126/IG_AUTO_POSTER/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 把「Google 表單投稿」自動變成「IG 貼文」的一條龍工具:抓取投稿 → 內容把關 → 套模板排版成圖片 → 產生文案 → 你在本機審核台按一下 → 自動發佈到 Instagram。
