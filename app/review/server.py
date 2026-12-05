@@ -155,8 +155,8 @@ document.addEventListener('click', (e)=>{
   if(btn.classList.contains('clear')){
     const scope = btn.dataset.scope;
     const text = scope === 'all'
-      ? '清空全部紀錄?包含待審核的投稿,圖片檔也會刪除。\n(「已封存」紀錄也會清除,之後重新抓取會把試算表上的投稿全部再匯入一次。)'
-      : '清空已發布 / 已略過 / 失敗的紀錄?圖片檔也會一起刪除。\n(略過與刪除過的投稿會留在「已封存」清單,不會再被抓回來。)';
+      ? '清空全部紀錄?包含待審核的投稿,圖片檔也會刪除。\\n(「已封存」紀錄也會清除,之後重新抓取會把試算表上的投稿全部再匯入一次。)'
+      : '清空已發布 / 已略過 / 失敗的紀錄?圖片檔也會一起刪除。\\n(略過與刪除過的投稿會留在「已封存」清單,不會再被抓回來。)';
     if(!confirm(text)) return;
     btn.disabled=true; call('/api/clear-records',{scope});
   }

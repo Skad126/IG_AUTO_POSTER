@@ -379,6 +379,25 @@ class EvaluateTests(unittest.TestCase):
         self.assertTrue(ok)
 
 
+class PageScriptTests(unittest.TestCase):
+    def test_no_unbalanced_quotes_in_script(self) -> None:
+        # 之前把 \n 寫進 JS 字串,整段 script 語法錯誤,所有按鈕都失效
+        from app.review.server import SCRIPT
+
+        bad = []
+        for no, line in enumerate(SCRIPT.splitlines(), 1):
+            quotes = line.count("'") - line.count("\\'")
+            if quotes % 2:
+                bad.append((no, line.strip()[:40]))
+        self.assertEqual(bad, [])
+
+    def test_confirm_text_keeps_escaped_newline(self) -> None:
+        from app.review.server import SCRIPT
+
+        self.assertIn("。\\n(「已封存」", SCRIPT)
+        self.assertNotIn("。\n(「已封存」", SCRIPT)
+
+
 class DeleteRecordsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
