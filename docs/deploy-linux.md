@@ -186,7 +186,36 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d post.example.com           # 自動申請與續期 HTTPS
 ```
 
-### 7.4 別忘了雲端防火牆
+### 7.4 用自己的網域 + Cloudflare 橘雲(推薦有網域的人)
+
+已經有網域而且掛在 Cloudflare 上時,可以完全不對外開 80/443,由 Cloudflare 代理進站,
+origin 用 Cloudflare 的 Origin 憑證(15 年免續期),真實 IP 不外露。
+
+1. Cloudflare → DNS:A 記錄(Name `@`)指向伺服器 IP,**Proxy 保持橘雲**;要 www 就再加一筆 CNAME `www` → 你的網域。
+2. Cloudflare → SSL/TLS → Overview:模式選 **Full (strict)**。
+3. Cloudflare → SSL/TLS → Origin Server → Create Certificate:Hostnames 填 `example.com` 與 `*.example.com`,效期選 15 年,複製憑證與私鑰。
+4. 把兩個檔案放上伺服器(私鑰權限 600,只有 root 可讀):
+
+```bash
+sudo install -m 644 origin.pem /etc/nginx/ssl/example.com.pem
+sudo install -m 600 origin.key /etc/nginx/ssl/example.com.key
+sudo bash deploy/setup_domain.sh example.com /etc/nginx/ssl/example.com.pem /etc/nginx/ssl/example.com.key cf-only
+```
+
+`cf-only` 會把 nginx 限制成只接受 Cloudflare 的 IP(清單即時從 cloudflare.com/ips-v4 抓),
+別人直接打 IP 只會拿到 403。代價是:之後若把橘雲改回灰雲,網站會立刻不通,要重跑一次腳本拿掉 `cf-only`。
+
+驗證(在你自己電腦):
+
+```bash
+curl -I https://example.com/          # 401 表示 nginx 的帳密驗證生效
+curl -I -u 帳號:密碼 https://example.com/   # 200
+```
+
+Origin 憑證只在「Cloudflare → 你的機器」這一段有效,瀏覽器看到的是 Cloudflare 的憑證。
+所以 origin 直連(用 IP 或指定 Host)會顯示憑證不受信任,那是正常的。
+
+### 7.5 別忘了雲端防火牆
 
 裝好 nginx 只代表「機器願意接受連線」;**雲端平台的安全群組(NSG / Security Group)預設只開 SSH**,
 必須另外放行 80 與 443,否則外部連不進來、certbot 的驗證也會 timeout:
