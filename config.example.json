@@ -60,7 +60,8 @@
       "size": 26,
       "color": "#B5B5B5"
     },
-    "safe_margin": 40
+    "safe_margin": 40,
+    "ai_linebreak": true
   },
   "caption": {
     "template": "{text}\n\n{author_line}\n\n{hashtags}",

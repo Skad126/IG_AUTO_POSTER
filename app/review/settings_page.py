@@ -98,6 +98,8 @@ FIELDS: list[tuple[str, list[dict[str, Any]]]] = [
              "hint": "需同時關閉「一定要人工審核」"},
             {"path": "ai.policy", "label": "額外規則", "kind": "multiline",
              "hint": "例如:不收投資、求職、借錢相關內容"},
+            {"path": "template.ai_linebreak", "label": "AI 幫文字斷行", "kind": "bool",
+             "hint": "不把詞拆到兩行;關掉就按字數硬切"},
         ],
     ),    (
         "發文頻率",

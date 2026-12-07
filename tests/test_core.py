@@ -22,7 +22,9 @@ from app.publish import imagehost  # noqa: E402
 from app.publish.imagehost import ImageHostError, upload_image  # noqa: E402
 from unittest import mock  # noqa: E402
 from pathlib import Path  # noqa: E402
+from app.linebreak import ai_units, validate  # noqa: E402
 from app.render import compose, fit_text, load_font, wrap_text  # noqa: E402
+from app.render.draw import glue_units, pack_units  # noqa: E402
 from app.render.draw import with_layout  # noqa: E402
 from app.render.draw import (  # noqa: E402
     _tokenize,
@@ -182,6 +184,36 @@ class ConsoleTests(unittest.TestCase):
         setup_stdio()
         setup_stdio()  # 第二次呼叫不該出錯
 
+
+class LinebreakTests(unittest.TestCase):
+    def test_validate_accepts_exact_units(self) -> None:
+        text = "好似有人喺陸運會嗰一日去打瀉咗杯嘢飲"
+        units = ["好似有人喺", "陸運會嗰一日", "去打瀉咗", "杯嘢飲"]
+        self.assertTrue(validate(text, units, 8))
+
+    def test_validate_rejects_changed_text(self) -> None:
+        self.assertFalse(validate("一句話而已", ["一句", "話"], 9))
+
+    def test_validate_rejects_over_long_unit(self) -> None:
+        text = "一二三四五六七八九十十一十二"
+        self.assertFalse(validate(text, [text], 4))
+
+    def test_ai_units_needs_enabled_ai(self) -> None:
+        cfg = {"ai": {"enabled": False, "api_key": "x"}, "template": {"ai_linebreak": True}}
+        self.assertIsNone(ai_units("這是一段測試文字", cfg, 8))
+
+    def test_glue_units_keeps_particle(self) -> None:
+        self.assertEqual(glue_units(["身邊", "嘅時候"]), ["身邊嘅時候"])
+        self.assertEqual(glue_units(["「", "好"]), ["「好"])
+
+    def test_pack_units_never_splits_a_unit(self) -> None:
+        font = load_font("C:/Windows/Fonts/msjhbd.ttc", 40)
+        units = ["陸運會", "嗰一日", "去打瀉咗"]
+        lines = pack_units(units, font, 90)
+        joined = "".join(lines)
+        self.assertEqual(joined, "".join(units))
+        for unit in units:
+            self.assertTrue(any(unit in line for line in lines))
 
 class CaptionTests(unittest.TestCase):
     def test_build_caption(self) -> None:

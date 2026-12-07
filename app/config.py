@@ -33,6 +33,7 @@ DEFAULTS: dict[str, Any] = {
         "text_box": {"x": 110, "y": 360, "width": 860, "height": 560},
         "font_size": {"min": 38, "max": 92},
         "line_spacing": 1.42,
+        "ai_linebreak": True,
         "align": "center",
         "color": "#2B2B2B",
         "shadow": {"enabled": False, "offset": [0, 3], "color": "#FFFFFF", "alpha": 160},

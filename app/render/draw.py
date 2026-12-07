@@ -316,6 +316,31 @@ def fit_text(
     return font, lines, line_height
 
 
+def fit_lines(
+    lines: list[str],
+    font_path: str,
+    box_width: int,
+    box_height: int,
+    size_min: int,
+    size_max: int,
+    line_spacing: float,
+    font_index: int = 0,
+) -> tuple[ImageFont.FreeTypeFont, list[str], float]:
+    """行已經固定(例如 AI 斷好行),只找出塞得進文字框的最大字級。"""
+    size = int(size_max)
+    while size >= int(size_min):
+        font = load_font(font_path, size, font_index)
+        emoji_font = load_emoji_font(size)
+        line_height = size * line_spacing
+        widest = max((measure_text(line, font, emoji_font) for line in lines), default=0)
+        total = sum(line_heights(lines, line_height)) or line_height
+        if widest <= box_width and total <= box_height:
+            return font, list(lines), line_height
+        size -= 2
+    font = load_font(font_path, int(size_min), font_index)
+    return font, list(lines), int(size_min) * line_spacing
+
+
 def _cover_resize(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     target_w, target_h = size
     src_w, src_h = img.size
@@ -459,6 +484,7 @@ def compose(
     author: str,
     cfg: dict,
     background: Image.Image | None = None,
+    lines: list[str] | None = None,
 ) -> Image.Image:
     tpl = cfg["template"]
     width = int(tpl["canvas"]["width"])
@@ -480,15 +506,27 @@ def compose(
     box_h = min(int(box["height"]), height - box_y - margin)
 
     size_cfg = tpl["font_size"]
-    font, lines, line_height = fit_text(
-        text,
-        tpl["font"],
-        box_w,
-        box_h,
-        int(size_cfg["min"]),
-        int(size_cfg["max"]),
-        float(tpl.get("line_spacing", 1.4)),
-    )
+    spacing = float(tpl.get("line_spacing", 1.4))
+    if lines:
+        font, lines, line_height = fit_lines(
+            lines,
+            tpl["font"],
+            box_w,
+            box_h,
+            int(size_cfg["min"]),
+            int(size_cfg["max"]),
+            spacing,
+        )
+    else:
+        font, lines, line_height = fit_text(
+            text,
+            tpl["font"],
+            box_w,
+            box_h,
+            int(size_cfg["min"]),
+            int(size_cfg["max"]),
+            spacing,
+        )
 
     emoji_font = load_emoji_font(font.size)
     layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
@@ -582,6 +620,109 @@ def with_layout(cfg: dict, layout: dict | None) -> dict:
     return new
 
 
+def guess_capacity(cfg: dict, text: str) -> int:
+    """估算這個文字框一行大約放得下幾個字(給 AI 斷行用)。"""
+    tpl = cfg["template"]
+    box = tpl["text_box"]
+    box_w = int(box["width"])
+    size_cfg = tpl["font_size"]
+    text = text or ""
+    if not text.strip():
+        return 0
+    font, _, _ = fit_text(
+        text,
+        tpl["font"],
+        box_w,
+        int(box["height"]),
+        int(size_cfg["min"]),
+        int(size_cfg["max"]),
+        float(tpl.get("line_spacing", 1.4)),
+    )
+    size = max(1, int(getattr(font, "size", 0) or 1))
+    return max(1, int(box_w // size))
+
+
+GLUE_PREFIX = "嘅咗喺係唔啲咩乜噉咁呀啦喇嘛呢吧吓親緊住過埋"
+OPEN_TAIL = "「（(『【《〈("
+
+
+def glue_units(units: list[str]) -> list[str]:
+    """把「嘅、咗、唔…」這種助詞黏回前一個單位,避免斷在詞中間。"""
+    glued: list[str] = []
+    for unit in units:
+        if not unit:
+            continue
+        if glued and (unit[0] in GLUE_PREFIX or glued[-1][-1] in OPEN_TAIL):
+            glued[-1] = glued[-1] + unit
+            continue
+        glued.append(unit)
+    return glued
+
+
+def pack_units(
+    units: list[str],
+    font: ImageFont.FreeTypeFont,
+    box_width: int,
+    emoji_font: ImageFont.FreeTypeFont | None = None,
+) -> list[str]:
+    """把不可拆的語意單位盡量塞滿每一行;單位本身比一行還寬才拆字。"""
+    lines: list[str] = []
+    current = ""
+    for unit in units:
+        if not unit:
+            continue
+        candidate = current + unit
+        if measure_text(candidate, font, emoji_font) <= box_width:
+            current = candidate
+            continue
+        if current:
+            lines.append(current)
+            current = ""
+        # 單位本身比一行還寬:寧可讓它自成一行(之後整體縮字),也不要拆詞
+        if measure_text(unit, font, emoji_font) <= box_width:
+            current = unit
+        else:
+            lines.append(unit)
+    if current:
+        lines.append(current)
+    return lines
+
+
+def ai_wrap(text: str, cfg: dict) -> list[str] | None:
+    """請 AI 依詞義切單位再重排;沒開、沒金鑰或結果不合格時回 None。"""
+    tpl = cfg.get("template") or {}
+    if not tpl.get("ai_linebreak", True):
+        return None
+    if not (cfg.get("ai") or {}).get("enabled"):
+        return None
+    try:
+        from ..linebreak import ai_units
+
+        capacity = guess_capacity(cfg, text)
+        if capacity < 4:
+            return None
+        units = ai_units(text, cfg, capacity)
+        units = glue_units(units) if units else units
+        if not units:
+            return None
+        box = tpl["text_box"]
+        box_w = int(box["width"])
+        size_cfg = tpl["font_size"]
+        font, _, _ = fit_text(
+            text,
+            tpl["font"],
+            box_w,
+            int(box["height"]),
+            int(size_cfg["min"]),
+            int(size_cfg["max"]),
+            float(tpl.get("line_spacing", 1.4)),
+        )
+        return pack_units(units, font, box_w, load_emoji_font(font.size))
+    except Exception as exc:  # 任何意外都退回自動換行
+        print(f"[linebreak] AI 斷行失敗,改用自動換行:{exc}")
+        return None
+
+
 def render_post(
     text: str,
     author: str,
@@ -590,12 +731,16 @@ def render_post(
     filename: str | None = None,
     background: Image.Image | None = None,
     layout: dict | None = None,
+    lines: list[str] | None = None,
 ) -> Path:
     out_root = Path(out_dir) if out_dir else resolve(cfg["storage"]["output_dir"])
     out_root.mkdir(parents=True, exist_ok=True)
     stem = filename or datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     path = out_root / f"{stem}.jpg"
 
-    image = compose(text, author, with_layout(cfg, layout), background=background)
+    tcfg = with_layout(cfg, layout)
+    if lines is None:
+        lines = ai_wrap(text, tcfg)
+    image = compose(text, author, tcfg, background=background, lines=lines)
     image.convert("RGB").save(path, format="JPEG", quality=92, optimize=True, progressive=True)
     return path
