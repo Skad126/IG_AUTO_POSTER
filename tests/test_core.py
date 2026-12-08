@@ -218,10 +218,18 @@ class LinebreakTests(unittest.TestCase):
 class CaptionTests(unittest.TestCase):
     def test_build_caption(self) -> None:
         cfg = test_config()
+        cfg["caption"]["hashtags"] = ["#投稿", "#語錄"]
         caption = build_caption("測試內容", "小明", cfg)
         self.assertIn("測試內容", caption)
         self.assertIn("小明", caption)
         self.assertIn("#投稿", caption)
+
+    def test_caption_without_hashtags(self) -> None:
+        cfg = test_config()
+        cfg["caption"]["hashtags"] = []
+        caption = build_caption("測試內容", "小明", cfg)
+        self.assertNotIn("#", caption)
+        self.assertIn("投稿者:小明", caption)
 
     def test_caption_truncates(self) -> None:
         cfg = test_config()
