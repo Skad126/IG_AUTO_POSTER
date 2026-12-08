@@ -67,11 +67,7 @@
     "template": "{text}\n\n{author_line}\n\n{hashtags}",
     "author_line": "投稿者:{author}",
     "max_length": 2200,
-    "hashtags": [
-      "#投稿",
-      "#語錄",
-      "#香港"
-    ]
+    "hashtags": []
   },
   "moderation": {
     "min_chars": 8,
