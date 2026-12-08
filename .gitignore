@@ -27,6 +27,6 @@ docs/preview-post.jpg
 *.tgz
 dist/
 
-# 本機工具（cloudflared 執行檔太大,不放進 repo）
+# 本機工具(執行檔不放進 repo)
 tools/*.exe
 tools/*.dll
